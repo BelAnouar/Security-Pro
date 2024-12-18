@@ -4,7 +4,7 @@ pipeline {
     tools {
         maven 'Maven'
         jdk 'JDK'
-    }
+e    }
 
     parameters {
         string(name: 'GITHUB_SHA', defaultValue: '', description: 'GitHub Commit SHA')
