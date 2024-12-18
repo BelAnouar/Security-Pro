@@ -4,8 +4,7 @@ pipeline {
     tools {
         maven 'Maven'
         jdk 'JDK'
-        dockerTool 'Docker'
-    }
+e    }
 
     parameters {
         string(name: 'GITHUB_SHA', defaultValue: '', description: 'GitHub Commit SHA')
@@ -13,13 +12,22 @@ pipeline {
     }
 
     environment {
-        PATH = "${tool 'Docker'}/bin:${env.PATH}"
-        DOCKER_REGISTRY = 'anwarbel'
-        APP_NAME = 'security-pro-app'
+        DOCKER_REGISTRY = 'docker.io/anwarbel'
+        APP_NAME = 'bro-app'
         DOCKER_CREDENTIALS_ID = 'docker-hub-credentials'
     }
 
     stages {
+        stage('Checkout') {
+            steps {
+                checkout scm: [
+                    $class: 'GitSCM',
+                    branches: [[name: params.GITHUB_SHA ?: '*/master']],
+                    userRemoteConfigs: [[url: ' https://github.com/BelAnouar/Security-Pro.git']]
+                ]
+            }
+        }
+
         stage('Build') {
             steps {
                 script {
@@ -31,7 +39,7 @@ pipeline {
         stage('Unit Tests') {
             steps {
                 script {
-                    sh 'mvn test -Pprod'
+                    sh 'mvn test'
                 }
             }
             post {
@@ -42,6 +50,7 @@ pipeline {
             }
         }
 
+
         stage('Build Docker Image') {
             steps {
                 script {
@@ -50,29 +59,34 @@ pipeline {
             }
         }
 
-        stage('Verify Docker Tool') {
-            steps {
-                sh 'docker version'
-            }
-        }
-
-        stage('Verify Docker') {
+        stage('Push to Docker Registry') {
             steps {
                 script {
-                    sh 'which docker'
-                    sh 'docker --version'
+                    docker.withRegistry('https://your-docker-registry', DOCKER_CREDENTIALS_ID) {
+                        docker.image("${DOCKER_REGISTRY}/${APP_NAME}:${env.BUILD_NUMBER}").push()
+                        docker.image("${DOCKER_REGISTRY}/${APP_NAME}:${env.BUILD_NUMBER}").push('latest')
+                    }
                 }
             }
         }
 
-        
+        stage('Deploy to Staging') {
+            steps {
+                script {
 
-        
+                    sh '''
+                        docker-compose down
+                        docker-compose up -d
+                    '''
+
+                }
+            }
+        }
 
         stage('Integration Tests') {
             steps {
                 script {
-                    sh 'mvn verify -P prod'
+                    sh 'mvn verify -P integration-tests'
                 }
             }
         }
@@ -83,6 +97,7 @@ pipeline {
             }
             steps {
                 script {
+
                     sh '''
                         echo "Deploying to production"
                         # Add your production deployment commands
@@ -90,14 +105,17 @@ pipeline {
                 }
             }
         }
+
     }
 
-    post {
-        success {
-            echo 'Build and Deploy succeeded!'
-        }
-        failure {
-            echo 'Build or Deploy failed!'
-        }
-    }
+     post {
+            success {
+                echo 'Build and Deploy succeeded!'
+            }
+            failure {
+                echo 'Build or Deploy failed!'
+            }
+     }
+
+
 }
